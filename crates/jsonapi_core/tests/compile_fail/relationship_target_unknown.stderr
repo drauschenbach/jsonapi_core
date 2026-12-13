@@ -1,0 +1,26 @@
+error[E0277]: cannot infer the resource type related by a relationship field of type `Opaque`
+  --> tests/compile_fail/relationship_target_unknown.rs:18:13
+   |
+18 |     author: Opaque,
+   |             ^^^^^^ the related resource type is unknown
+   |
+help: the trait `RelationshipTarget` is not implemented for `Opaque`
+  --> tests/compile_fail/relationship_target_unknown.rs:8:1
+   |
+ 8 | struct Opaque {
+   | ^^^^^^^^^^^^^
+   = note: annotate the field with `#[jsonapi(relationship, type = "...")]`, or implement `RelationshipTarget` for its type
+help: the following other types implement trait `RelationshipTarget`
+  --> src/model/relationship.rs
+   |
+   | impl<T: ResourceType> RelationshipTarget for Relationship<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `jsonapi_core::Relationship<T>`
+...
+   | impl<R: RelationshipTarget> RelationshipTarget for Option<R> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::option::Option<R>`
+...
+   | impl<R: RelationshipTarget> RelationshipTarget for Vec<R> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Vec<R>`
+...
+   | impl<R: RelationshipTarget> RelationshipTarget for Box<R> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Box<R>`

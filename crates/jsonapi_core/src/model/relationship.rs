@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use serde::de;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::{Identity, Links, Meta, ResourceIdentifier};
+use super::{Identity, Links, Meta, ResourceIdentifier, ResourceType};
 
 /// Resource linkage inside a relationship.
 #[non_exhaustive]
@@ -244,6 +244,52 @@ impl<'de> Deserialize<'de> for ResourceRelationship {
             .ok_or_else(|| de::Error::custom("relationship object must be a JSON object"))?;
         ResourceRelationship::from_json_object(obj).map_err(de::Error::custom)
     }
+}
+
+/// The type of a relationship field, which names the type of the resources it
+/// relates to, so that `#[derive(JsonApi)]` lists the relationship in
+/// [`TypeInfo`](crate::TypeInfo) without an explicit
+/// `#[jsonapi(relationship, type = "...")]`.
+///
+/// Implemented for [`Relationship<T>`], and for an `Option`, `Vec` or `Box` of
+/// any type that implements it, e.g. `Option<Relationship<T>>`. A crate with a
+/// relationship type of its own (e.g. a `BelongsTo<T>`) implements it to have
+/// the derive infer that type's target too:
+///
+/// ```
+/// use jsonapi_core::{RelationshipTarget, ResourceType};
+///
+/// struct BelongsTo<T>(Option<String>, std::marker::PhantomData<T>);
+///
+/// impl<T: ResourceType> RelationshipTarget for BelongsTo<T> {
+///     type Target = T;
+/// }
+/// ```
+#[diagnostic::on_unimplemented(
+    message = "cannot infer the resource type related by a relationship field of type `{Self}`",
+    label = "the related resource type is unknown",
+    note = "annotate the field with `#[jsonapi(relationship, type = \"...\")]`, or implement `RelationshipTarget` for its type"
+)]
+pub trait RelationshipTarget {
+    /// The type of the related resources, whose [`ResourceType::TYPE`] is the
+    /// relationship's target in [`TypeInfo`](crate::TypeInfo).
+    type Target: ResourceType;
+}
+
+impl<T: ResourceType> RelationshipTarget for Relationship<T> {
+    type Target = T;
+}
+
+impl<R: RelationshipTarget> RelationshipTarget for Option<R> {
+    type Target = R::Target;
+}
+
+impl<R: RelationshipTarget> RelationshipTarget for Vec<R> {
+    type Target = R::Target;
+}
+
+impl<R: RelationshipTarget> RelationshipTarget for Box<R> {
+    type Target = R::Target;
 }
 
 /// Typed relationship reference. Carries the target type as a phantom
