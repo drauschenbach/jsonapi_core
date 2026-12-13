@@ -70,32 +70,6 @@ fn gen_resource_type(name: &syn::Ident, struct_attrs: &StructAttrs) -> TokenStre
     }
 }
 
-/// Extract the target resource type `T` from a relationship field's type, so its
-/// `<T as ResourceType>::TYPE` can populate the relationship's target in
-/// `TypeInfo` without an explicit `type = "..."`. Handles `Relationship<T>` and a
-/// single `Vec<...>` / `Option<...>` wrapper (`Vec<Relationship<T>>`); returns
-/// `None` for anything else, so those relationships fall back to needing `type`.
-fn relationship_inner_type(ty: &syn::Type) -> Option<&syn::Type> {
-    let syn::Type::Path(type_path) = ty else {
-        return None;
-    };
-    let segment = type_path.path.segments.last()?;
-    let syn::PathArguments::AngleBracketed(args) = &segment.arguments else {
-        return None;
-    };
-    let first_ty = args.args.iter().find_map(|arg| match arg {
-        syn::GenericArgument::Type(inner) => Some(inner),
-        _ => None,
-    })?;
-    if segment.ident == "Relationship" {
-        Some(first_ty)
-    } else if segment.ident == "Vec" || segment.ident == "Option" {
-        relationship_inner_type(first_ty)
-    } else {
-        None
-    }
-}
-
 /// Emit `HasLinks` / `HasMeta` impls only when the resource carries the
 /// corresponding `#[jsonapi(links)]` / `#[jsonapi(meta)]` field. We
 /// intentionally don't emit a default-`None` impl for resources without the
@@ -174,9 +148,12 @@ fn gen_resource_object(
 
     // Collect relationship (wire_name, target_type) pairs for type_info(). The
     // target is the explicit `type = "..."` when given, otherwise inferred from
-    // the field's `Relationship<T>` via `<T as ResourceType>::TYPE` — so a bare
-    // `#[jsonapi(relationship)]` still registers a valid include-path target
-    // instead of silently dropping out of `TypeInfo.relationships`.
+    // the field's type through `RelationshipTarget` — implemented for
+    // `Relationship<T>`, for an `Option`/`Vec`/`Box` of one, and by other crates
+    // for their own relationship types — so a bare `#[jsonapi(relationship)]`
+    // registers a valid include-path target instead of silently dropping out of
+    // `TypeInfo.relationships`, and a field whose target can't be inferred fails
+    // to compile with a hint to add `type = "..."`.
     let rel_pairs: Vec<(&str, TokenStream)> = fields
         .iter()
         .filter(|f| matches!(f.kind, FieldKind::Relationship))
@@ -185,8 +162,10 @@ fn gen_resource_object(
             let target = if let Some(explicit) = f.rel_target_type.as_deref() {
                 quote! { #explicit }
             } else {
-                let inner = relationship_inner_type(&f.ty)?;
-                quote! { <#inner as ::jsonapi_core::ResourceType>::TYPE }
+                let ty = &f.ty;
+                quote! {
+                    <<#ty as ::jsonapi_core::RelationshipTarget>::Target as ::jsonapi_core::ResourceType>::TYPE
+                }
             };
             Some((wire, target))
         })

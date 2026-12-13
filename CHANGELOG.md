@@ -25,6 +25,24 @@ version, and older headings refer to that shared version.
 
 ## [Unreleased]
 
+### Added
+
+- `jsonapi_core`: `RelationshipTarget`, which names the resource type a
+  relationship field's type relates to. It is implemented for
+  `Relationship<T>` and for an `Option`, `Vec` or `Box` of a type that
+  implements it, and a crate with a relationship type of its own (e.g. a
+  `BelongsTo<T>`) can implement it too.
+
+### Changed
+
+- `jsonapi_core_derive`: `#[derive(JsonApi)]` infers a relationship's target
+  type in `TypeInfo` through `RelationshipTarget`, so the relationships of any type implementing
+  it (e.g. `Box<Relationship<T>>`, or another crate's `BelongsTo<T>`) are
+  listed, where before only `Relationship<T>` within at most an `Option` or
+  `Vec` was. A relationship field whose type does not implement it, and has no
+  `type = "..."`, now fails to compile with a hint to add one, instead of
+  silently dropping out of `TypeInfo.relationships`.
+
 ## [http-Unreleased]
 
 ## [openapi-Unreleased]
